@@ -77,14 +77,6 @@ public class RobotContainer {
                 objectCameraName,
                 new VisionIOPhotonVision(camera0Name, robotToCamera0),
                 new VisionIOPhotonVision(camera1Name, robotToCamera1));
-
-        intake = new Intake(rioCAN);
-
-        // Indexer uses its own CAN ID (21). Do not reuse the slap motor here.
-        indexer = new Indexer(rioCAN);
-        led =
-            new LED(
-                new LEDIOReal(Constants.LEDConstants.PWM_PORT, Constants.LEDConstants.LED_COUNT));
         break;
 
       case SIM:
@@ -102,11 +94,6 @@ public class RobotContainer {
                 objectCameraName,
                 new VisionIOPhotonVisionSim(camera0Name, robotToCamera0, drive::getPose),
                 new VisionIOPhotonVisionSim(camera1Name, robotToCamera1, drive::getPose));
-
-        intake = new Intake(rioCAN);
-
-        indexer = new Indexer(rioCAN);
-        led = new LED(new LEDIO() {});
         break;
 
       default:
@@ -119,14 +106,8 @@ public class RobotContainer {
                 new ModuleIO() {},
                 new ModuleIO() {});
         vision = new Vision(drive::addVisionMeasurement, new VisionIO() {}, new VisionIO() {});
-
-        intake = new Intake(rioCAN);
-
-        indexer = new Indexer(rioCAN);
-        led = new LED(new LEDIO() {});
         break;
     }
-    shooter = new Shooter(rioCAN);
 
     configureButtonBindings();
 
@@ -166,112 +147,7 @@ public class RobotContainer {
             () -> -m_drivecontroller.getLeftY(), // forward is negative on the physical stick
             () -> -m_drivecontroller.getLeftX(), // invert left/right so stick left->robot left
             () -> -m_drivecontroller.getRightX())); // invert turning so stick right -> clockwise
-
-    // Driver: Auto align (hold A)
-    m_drivecontroller.a().whileTrue(new SnapToTargetCommand(drive, shooter, led));
-    m_drivecontroller.a().onTrue(Commands.runOnce(() -> led.setAutoAlignActive(true)));
-    m_drivecontroller.a().onFalse(Commands.runOnce(() -> led.setAutoAlignActive(false)));
-
-    // Driver: Hood stow (X) - on press, move to stow angle if currently below it
-    m_drivecontroller.x().onTrue(shooter.getHood().stowCommand());
-    m_drivecontroller.x().onTrue(Commands.runOnce(() -> led.setHoodStowed(true)));
-
-    //  DRIVER INTAKE
-
-    // Toggle intake up/down (B)
-    m_drivecontroller.b().toggleOnTrue(intake.deploy());
-    m_drivecontroller.b().onTrue(Commands.runOnce(led::toggleIntakeDown));
-
-    // Hold to intake IN (left bumper)
-    m_drivecontroller.leftBumper().whileTrue(intake.intakeIn());
-
-    // Hold to intake OUT (right bumper)
-    m_drivecontroller.rightBumper().whileTrue(intake.intakeOut());
-
-    // Beach alert (Y hold)
-    // m_drivecontroller.y().onTrue(Commands.runOnce(() -> led.setBeachAlertActive(true)));
-    // m_drivecontroller.y().onFalse(Commands.runOnce(() -> led.setBeachAlertActive(false)));
-
-    // CODRIVER
-
-    // Right trigger - spin the flywheel to 3500 RPM
-    m_codriverController
-        .rightTrigger()
-        .whileTrue(shooter.getFlywheel().manualShoot(() -> 3500.0 / 60.0));
-
-    // Manual flywheel control: use left stick Y as the flywheel manual input (continuous
-    // while teleop). This allows the co-driver to control flywheel and hood together.
-    final double kManualFlywheelMaxRPM = 5000.0;
-    shooter
-        .getFlywheel()
-        .setDefaultCommand(
-            shooter
-                .getFlywheel()
-                .manualShoot(
-                    () -> -m_codriverController.getLeftY() * (kManualFlywheelMaxRPM / 60.0)));
-
-    // Manual hood (right joystick Y)
-    shooter
-        .getHood()
-        .setDefaultCommand(shooter.getHood().manualControl(() -> m_codriverController.getRightY()));
-
-    // A - Auto align (press & hold)
-    m_codriverController.a().whileTrue(new SnapToTargetCommand(drive, shooter, led));
-    m_codriverController.a().onTrue(Commands.runOnce(() -> led.setAutoAlignActive(true)));
-    m_codriverController.a().onFalse(Commands.runOnce(() -> led.setAutoAlignActive(false)));
-
-    // Run indexer when both co-driver sticks are pushed forward simultaneously. This
-    // allows the co-driver to command hood + flywheel and automatically feed when both
-    // sticks indicate an intention to shoot.
-    // Assumption: pushing sticks forward produces a negative Y value on this controller.
-    new edu.wpi.first.wpilibj2.command.button.Trigger(
-            () -> m_codriverController.getLeftY() < -0.2 && m_codriverController.getRightY() < -0.2)
-        .whileTrue(indexer.runForShooting());
-
-    // Left bumper - Intaking (Hold): intake + indexer forward
-    m_codriverController
-        .leftBumper()
-        .whileTrue(Commands.parallel(intake.intakeIn(), indexer.runForShooting()));
-    m_codriverController.leftBumper().onTrue(Commands.runOnce(() -> led.setIntakeDown(true)));
-    m_codriverController.leftBumper().onFalse(Commands.runOnce(() -> led.setIntakeDown(false)));
-
-    // Left trigger - Outtaking (hold): intake roller reverse only
-    m_codriverController.leftTrigger().whileTrue(intake.runRollerReverse());
-
-    // X - Slapdown toggle: click to extend then retract
-    m_codriverController
-        .x()
-        .onTrue(Commands.sequence(intake.extendSlap().withTimeout(0.5), intake.retractSlap()));
-
-    // Y - Indexer forward (hold)
-    m_codriverController.y().whileTrue(indexer.runForShooting());
-
-    // B - Intake OUT (hold) - keep existing behavior
-    m_codriverController.b().whileTrue(intake.intakeOut());
-
-    // Right bumper - Shooting (hold): runs shoot sequence (flywheel, hood, indexer)
-    m_codriverController
-        .rightBumper()
-        .whileTrue(frc.robot.commands.shooter.ShootCommand.shoot(shooter, indexer));
-  }
-
-  // Keep high-priority motor disconnect alert updated continuously.
-  /*led.setDefaultCommand(
-        led.run(
-            () -> {
-              led.setMotorOverheated(
-                  drive.hasOverheatedMotor()
-                      || intake.hasOverheatedMotor()
-                      || indexer.hasOverheatedMotor()
-                      || shooter.hasOverheatedMotor());
-              led.setMotorDisconnected(
-                  drive.hasDisconnectedMotor()
-                      || intake.hasDisconnectedMotor()
-                      || indexer.hasDisconnectedMotor()
-                      || shooter.hasDisconnectedMotor());
-              led.setHoodStowed(shooter.getHood().getAngle().getDegrees() >= 69.0);
-            }));
-  }
+        }
 
   /**
    * Use this to pass the autonomous command to the main {@link Robot} class.
