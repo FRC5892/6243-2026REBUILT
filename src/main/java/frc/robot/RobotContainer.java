@@ -18,7 +18,6 @@ import com.pathplanner.lib.auto.AutoBuilder;
 import edu.wpi.first.wpilibj.GenericHID;
 import edu.wpi.first.wpilibj.XboxController;
 import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
 import frc.robot.commands.drive.DriveCommands;
@@ -147,7 +146,7 @@ public class RobotContainer {
             () -> -m_drivecontroller.getLeftY(), // forward is negative on the physical stick
             () -> -m_drivecontroller.getLeftX(), // invert left/right so stick left->robot left
             () -> -m_drivecontroller.getRightX())); // invert turning so stick right -> clockwise
-        }
+  }
 
   /**
    * Use this to pass the autonomous command to the main {@link Robot} class.
